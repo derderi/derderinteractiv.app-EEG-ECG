@@ -1,0 +1,573 @@
+﻿<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>EEG/ECG → Words & Emotions — v2.0 (Demo, Multilang)</title>
+
+<!-- Dependencies -->
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.11.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+<style>
+  :root{
+    --bg:#f6f8fb;--card:#fff;--accent:#0d6efd;--muted:#51606b;
+    --success:#1db954;--warn:#ffd54f;--orange:#ff9800;--danger:#ef5350;
+  }
+  body{font-family: "Noto Naskh Arabic", "Segoe UI", Roboto, Arial; background:var(--bg); margin:14px;color:#0b2330}
+  .wrap{max-width:1200px;margin:12px auto;padding:12px}
+  .card{background:var(--card);border-radius:10px;padding:12px;box-shadow:0 8px 30px rgba(12,30,60,0.06);margin-bottom:12px}
+  header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+  h1{margin:0;font-size:1.1rem}
+  .controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  select,input,button{padding:8px;border-radius:8px;border:1px solid #e6eef5;background:white}
+  button{cursor:pointer;background:var(--accent);color:white;border:0}
+  button.alt{background:#6c757d}
+  .grid{display:grid;grid-template-columns:320px 1fr 360px;gap:12px}
+  @media(max-width:1100px){.grid{grid-template-columns:1fr}}
+  .panel{padding:10px;border-radius:8px;border:1px solid #e6eef5;background:#fff;min-height:180px}
+  .list{max-height:340px;overflow:auto;padding:6px}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .pill{padding:6px 10px;border-radius:999px;background:#eef2ff}
+  .small{font-size:13px;color:var(--muted)}
+  table{width:100%;border-collapse:collapse;margin-top:8px}
+  th,td{padding:6px;border-bottom:1px solid #eef6fb;text-align:right;font-size:13px}
+  footer{margin-top:8px;text-align:center;color:#6b7280;font-size:13px}
+  .badge{padding:6px 10px;border-radius:8px;background:#f1f5f9;color:#0b2330}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="card">
+    <div>
+      <h1>نظام تفاعلي — EEG/ECG → كلمات، فئات وعواطف (نسخة v2.0)</h1>
+      <div class="small">تجريبي: يدعم 5 لغات، محاكاة وظائف حيوية، إرسال رسائل صوتية وبصرية، ونموذج TF.js داخل المتصفح.</div>
+    </div>
+    <div class="controls">
+      <label>اللغة
+        <select id="langSelect">
+          <option value="ar" selected>العربية</option>
+          <option value="en">English</option>
+          <option value="fr">Français</option>
+          <option value="es">Español</option>
+          <option value="de">Deutsch</option>
+        </select>
+      </label>
+      <label>وضع المحاكاة
+        <select id="scenarioSelect">
+          <option value="normal">Normal</option>
+          <option value="sleep">Deep Sleep</option>
+          <option value="pain">Pain Response</option>
+          <option value="critical">Critical</option>
+        </select>
+      </label>
+      <button id="btnTrain">Train Model</button>
+      <button id="btnPredict" class="alt">Predict Now</button>
+    </div>
+  </header>
+
+  <div class="grid">
+    <!-- LEFT: Controls & Inputs -->
+    <div class="panel">
+      <h3 id="leftTitle">Inputs & Controls</h3>
+      <div style="margin-top:8px">
+        <label id="lblEEG">EEG (0-100)</label>
+        <input id="eeg" type="range" min="0" max="100" value="62">
+        <div class="row" style="margin-top:6px">
+          <input id="eegN" type="number" min="0" max="100" value="62" style="width:110px">
+          <label style="margin-right:auto">EEG (numeric)</label>
+        </div>
+
+        <hr style="margin:8px 0">
+
+        <label id="lblECG">ECG (bpm)</label>
+        <input id="ecg" type="range" min="30" max="180" value="72">
+        <div class="row" style="margin-top:6px">
+          <input id="ecgN" type="number" min="30" max="180" value="72" style="width:110px">
+          <label style="margin-right:auto">ECG (numeric)</label>
+        </div>
+
+        <hr style="margin:8px 0">
+
+        <label id="lblSpO2">SpO₂ (%)</label>
+        <input id="spo2" type="range" min="60" max="100" value="96">
+        <div class="row" style="margin-top:6px">
+          <input id="spo2N" type="number" min="60" max="100" value="96" style="width:110px">
+          <label style="margin-right:auto">SpO₂</label>
+        </div>
+
+        <hr style="margin:8px 0">
+
+        <label id="lblTemp">Temperature (°C)</label>
+        <input id="temp" type="range" min="34" max="42" step="0.1" value="36.7">
+        <div class="row" style="margin-top:6px">
+          <input id="tempN" type="number" min="34" max="42" step="0.1" value="36.7" style="width:110px">
+          <label style="margin-right:auto">Temp</label>
+        </div>
+
+        <hr style="margin:8px 0">
+
+        <label id="lblAge">Age</label>
+        <input id="age" type="number" min="1" max="120" value="45" style="width:110px">
+
+        <div style="margin-top:10px;display:flex;gap:8px">
+          <button id="btnSend" title="Send message to patient">Send Message</button>
+          <button id="btnAlert" class="alt" title="Trigger alert">Trigger Alert</button>
+          <button id="btnExport" class="alt" title="Export logs CSV">Export CSV</button>
+        </div>
+
+        <div id="msgArea" style="margin-top:10px;padding:8px;border-radius:8px;background:#fbfdff;border:1px dashed #e6eef5">
+          <div id="msgTitle" class="small">Message output (visual + TTS)</div>
+          <div id="msgBox" style="margin-top:6px;font-weight:700"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- CENTER: Vitals charts + Simulation -->
+    <div class="panel">
+      <h3 id="centerTitle">Vitals Monitor & Model Output</h3>
+      <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:8px">
+        <div style="flex:1;min-width:200px">
+          <canvas id="ecgChart" height="120"></canvas>
+        </div>
+        <div style="flex:1;min-width:200px">
+          <canvas id="eegChart" height="120"></canvas>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:12px;margin-top:8px;align-items:center">
+        <div class="badge" id="riskBadge">Risk: —</div>
+        <div class="small">Last prediction: <span id="lastPred">—</span></div>
+        <div style="margin-left:auto" class="small">Model status: <span id="modelStatus">Not trained</span></div>
+      </div>
+
+      <hr style="margin:8px 0">
+
+      <div style="display:flex;gap:12px;align-items:center">
+        <div style="flex:1">
+          <label class="small">Word categories (select)</label>
+          <select id="categorySelect" style="width:100%"></select>
+        </div>
+        <div style="width:150px">
+          <label class="small">Target word</label>
+          <select id="wordSelect" style="width:100%"></select>
+        </div>
+        <div style="width:140px">
+          <label class="small">Language</label>
+          <select id="speechLang" style="width:100%"></select>
+        </div>
+      </div>
+
+      <div style="margin-top:8px" id="logArea">
+        <table><thead><tr><th>Time</th><th>EEG</th><th>ECG</th><th>Word</th><th>Emotion</th><th>Risk</th></tr></thead><tbody id="logBody"></tbody></table>
+      </div>
+    </div>
+
+    <!-- RIGHT: Words/Categories & Tafsir-like info (here: categories info) -->
+    <div class="panel">
+      <h3 id="rightTitle">Word Categories & Multi-language</h3>
+      <div class="list" id="categoriesList"></div>
+      <hr>
+      <div>
+        <label>Simulation controls</label>
+        <div style="display:flex;gap:8px;margin-top:6px">
+          <button id="btnScenario">Apply Scenario</button>
+          <button id="btnAuto" class="alt">Auto-run</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card small">
+    ⚠️ تحذير: هذا التطبيق تعليمي/تجريبي — لا تستخدمه في اتخاذ قرارات طبية دون إشراف مؤهل.
+  </div>
+
+  <footer class="small">© Demo — EEG/ECG Communicator v2.0 — Multi-lang & Simulation</footer>
+</div>
+
+<script>
+/* ============================
+   Data: Categories & Words (multi-lang)
+   ============================ */
+const DATA = {
+  categories: {
+    food: {
+      label: {ar:"الطعام", en:"Food", fr:"Nourriture", es:"Comida", de:"Essen"},
+      words: [
+        {id:"bread", label:{ar:"خبز",en:"Bread",fr:"Pain",es:"Pan",de:"Brot"}},
+        {id:"meal", label:{ar:"وجبة",en:"Meal",fr:"Repas",es:"Comida",de:"Mahlzeit"}},
+        {id:"hungry", label:{ar:"جائع",en:"Hungry",fr:"Affamé",es:"Hambriento",de:"Hungrig"}}
+      ]
+    },
+    drink: {
+      label: {ar:"الشراب",en:"Drink",fr:"Boisson",es:"Bebida",de:"Getränk"},
+      words: [
+        {id:"water",label:{ar:"ماء",en:"Water",fr:"Eau",es:"Agua",de:"Wasser"}},
+        {id:"juice",label:{ar:"عصير",en:"Juice",fr:"Jus",es:"Jugo",de:"Saft"}},
+        {id:"thirsty",label:{ar:"عطشان",en:"Thirsty",fr:"Assoiffé",es:"Sediento",de:"Durstig"}}
+      ]
+    },
+    medical: {
+      label:{ar:"المساعدة الطبية",en:"Medical help",fr:"Aide médicale",es:"Ayuda médica",de:"Medizinische Hilfe"},
+      words:[
+        {id:"doctor",label:{ar:"طبيب",en:"Doctor",fr:"Docteur",es:"Doctor",de:"Arzt"}},
+        {id:"nurse",label:{ar:"ممرضة",en:"Nurse",fr:"Infirmier/ère",es:"Enfermero/a",de:"Krankenschwester"}},
+        {id:"pain",label:{ar:"ألم",en:"Pain",fr:"Douleur",es:"Dolor",de:"Schmerz"}}
+      ]
+    },
+    emotions: {
+      label:{ar:"المشاعر",en:"Emotions",fr:"Émotions",es:"Emociones",de:"Emotionen"},
+      words:[
+        {id:"calm",label:{ar:"راحة",en:"Calm",fr:"Calme",es:"Tranquilo",de:"Ruhig"}},
+        {id:"anxious",label:{ar:"قلق",en:"Anxious",fr:"Anxieux",es:"Ansioso",de:"Angst"}},
+        {id:"hope",label:{ar:"أمل",en:"Hope",fr:"Espoir",es:"Esperanza",de:"Hoffnung"}}
+      ]
+    },
+    pain: {
+      label:{ar:"الألم",en:"Pain",fr:"Douleur",es:"Dolor",de:"Schmerz"},
+      words:[
+        {id:"headache",label:{ar:"صداع",en:"Headache",fr:"Mal de tête",es:"Dolor de cabeza",de:"Kopfschmerz"}},
+        {id:"stomach",label:{ar:"مغص",en:"Stomach ache",fr:"Mal d'estomac",es:"Dolor de estómago",de:"Magenweh"}},
+        {id:"chest",label:{ar:"ألم صدر",en:"Chest pain",fr:"Douleur thoracique",es:"Dolor de pecho",de:"Brustschmerz"}}
+      ]
+    }
+  },
+  emotionsLabels: {ar:["راحة","قلق","ألم","أمل","خوف","فرح","حزن"], en:["Calm","Anxious","Pain","Hope","Fear","Joy","Sad"]}
+};
+
+/* ====== UI elements ====== */
+const langSelect = document.getElementById('langSelect');
+const scenarioSelect = document.getElementById('scenarioSelect');
+const btnTrain = document.getElementById('btnTrain');
+const btnPredict = document.getElementById('btnPredict');
+const btnSend = document.getElementById('btnSend');
+const btnAlert = document.getElementById('btnAlert');
+const btnExport = document.getElementById('btnExport');
+const btnScenario = document.getElementById('btnScenario');
+const btnAuto = document.getElementById('btnAuto');
+
+const eeg = document.getElementById('eeg'), eegN = document.getElementById('eegN');
+const ecg = document.getElementById('ecg'), ecgN = document.getElementById('ecgN');
+const spo2 = document.getElementById('spo2'), spo2N = document.getElementById('spo2N');
+const temp = document.getElementById('temp'), tempN = document.getElementById('tempN');
+const age = document.getElementById('age');
+const msgBox = document.getElementById('msgBox');
+const modelStatus = document.getElementById('modelStatus');
+const lastPred = document.getElementById('lastPred');
+const riskBadge = document.getElementById('riskBadge');
+
+const categorySelect = document.getElementById('categorySelect');
+const wordSelect = document.getElementById('wordSelect');
+const speechLang = document.getElementById('speechLang');
+
+const categoriesList = document.getElementById('categoriesList');
+const logBody = document.getElementById('logBody');
+
+let LOGS = [];
+let AUTO = false;
+let TF_MODEL = null;
+
+/* ====== sync sliders/inputs ====== */
+[eeg,eegN].forEach(el=>el.addEventListener('input',()=>{eeg.value=eegN.value=eegN.value||0;}));
+[ecg,ecgN].forEach(el=>el.addEventListener('input',()=>{ecg.value=ecgN.value=ecgN.value||30;}));
+[spo2,spo2N].forEach(el=>el.addEventListener('input',()=>{spo2.value=spo2N.value=spo2N.value||96;}));
+[temp,tempN].forEach(el=>el.addEventListener('input',()=>{temp.value=tempN.value=tempN.value||36.6;}));
+
+/* ====== populate categories and words & languages ====== */
+function populateCategories(){
+  categorySelect.innerHTML='';
+  categoriesList.innerHTML='';
+  Object.keys(DATA.categories).forEach(key=>{
+    const cat = DATA.categories[key];
+    const opt = document.createElement('option'); opt.value=key; opt.textContent=cat.label[langSelect.value] || key;
+    categorySelect.appendChild(opt);
+
+    const div = document.createElement('div');
+    div.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><strong>${cat.label[langSelect.value]}</strong><span class="small">${Object.keys(cat.words).length || cat.words.length} items</span></div>`;
+    const ul = document.createElement('ul');
+    cat.words.forEach(w=>{
+      const li = document.createElement('li'); li.textContent = w.label[langSelect.value] || w.id;
+      ul.appendChild(li);
+    });
+    div.appendChild(ul);
+    categoriesList.appendChild(div);
+  });
+  populateWords();
+}
+function populateWords(){
+  const key = categorySelect.value || Object.keys(DATA.categories)[0];
+  const cat = DATA.categories[key];
+  wordSelect.innerHTML='';
+  cat.words.forEach(w=>{
+    const o = document.createElement('option'); o.value = w.id; o.textContent = w.label[langSelect.value] || w.id;
+    wordSelect.appendChild(o);
+  });
+}
+function populateSpeechLangs(){
+  speechLang.innerHTML='';
+  const langs = {ar:'ar-SA', en:'en-US', fr:'fr-FR', es:'es-ES', de:'de-DE'};
+  Object.keys(langs).forEach(k=>{
+    const o = document.createElement('option'); o.value = langs[k]; o.textContent = `${k} — ${langs[k]}`;
+    speechLang.appendChild(o);
+  });
+}
+
+/* ====== Charts (ECG & EEG simple time-series) ====== */
+const ecgCtx = document.getElementById('ecgChart').getContext('2d');
+const eegCtx = document.getElementById('eegChart').getContext('2d');
+const ecgData = {labels:[],datasets:[{label:'ECG',data:[],borderColor:'#0d6efd',tension:0.3}]};
+const eegData = {labels:[],datasets:[{label:'EEG',data:[],borderColor:'#ef5350',tension:0.3}]};
+const ecgChart = new Chart(ecgCtx,{type:'line',data:ecgData,options:{animation:false,plugins:{legend:{display:false}},scales:{x:{display:false}}}});
+const eegChart = new Chart(eegCtx,{type:'line',data:eegData,options:{animation:false,plugins:{legend:{display:false}},scales:{x:{display:false}}}});
+
+function pushVitalsSample(){
+  const t = new Date().toLocaleTimeString();
+  const v1 = Number(ecg.value), v2 = Number(eeg.value);
+  ecgData.labels.push(t); ecgData.datasets[0].data.push(v1);
+  eegData.labels.push(t); eegData.datasets[0].data.push(v2);
+  if(ecgData.labels.length>60){ ecgData.labels.shift(); ecgData.datasets[0].data.shift(); eegData.labels.shift(); eegData.datasets[0].data.shift(); }
+  ecgChart.update(); eegChart.update();
+}
+
+/* ====== simple risk scoring ====== */
+function computeRisk(eegV, ecgV, spo2V, tempV, ageV){
+  let score = 0;
+  score += Math.max(0, (eegV-50))/50*0.35;
+  score += Math.max(0, (ecgV-80))/100*0.35;
+  score += Math.max(0, (36.8 - Math.min(37.5,tempV))>0?0:(tempV-37.5)/5)*0.1;
+  score += ((100-spo2V)/40)*0.2;
+  score += Math.max(0,(ageV-60))/60*0.1;
+  score = Math.max(0, Math.min(1, score));
+  if(score<0.25) return {label:lang('safe'), color:'#1db954', score};
+  if(score<0.5) return {label:lang('lowConcern'), color:'#ffd54f', score};
+  if(score<0.75) return {label:lang('followUp'), color:'#ff9800', score};
+  return {label:lang('critical'), color:'#ef5350', score};
+}
+
+/* ====== translations ====== */
+const TRANSLATIONS = {
+  ar:{safe:'آمن', lowConcern:'قليل القلق', followUp:'قابلة للمتابعة', critical:'خطر', send:'إرسال', alert:'تنبيه'},
+  en:{safe:'Safe', lowConcern:'Low concern', followUp:'Follow-up', critical:'Critical', send:'Send', alert:'Alert'},
+  fr:{safe:'Sûr', lowConcern:'Faible inquiétude', followUp:'Suivi', critical:'Critique', send:'Envoyer', alert:'Alerte'},
+  es:{safe:'Seguro', lowConcern:'Baja preocupación', followUp:'Seguimiento', critical:'Crítico', send:'Enviar', alert:'Alerta'},
+  de:{safe:'Sicher', lowConcern:'Geringe Sorge', followUp:'Nachverfolgung', critical:'Kritisch', send:'Senden', alert:'Alarm'}
+};
+function lang(key){ const l = langSelect.value; return (TRANSLATIONS[l] && TRANSLATIONS[l][key]) ? TRANSLATIONS[l][key] : key; }
+
+/* ====== Model: small TF.js multi-output (word + category + emotion) ====== */
+async function trainModelToy(){
+  modelStatus.textContent = 'Training...';
+  await tf.nextFrame();
+
+  // Create synthetic dataset from current words
+  const wordList = [];
+  const catList = [];
+  Object.keys(DATA.categories).forEach((catKey, catIdx)=>{
+    DATA.categories[catKey].words.forEach((w, wIdx)=>{
+      wordList.push({id:w.id,cat:catKey});
+      catList.push(catKey);
+    });
+  });
+  const words = wordList.map(w=>w.id);
+  const categories = Object.keys(DATA.categories);
+
+  // Synthetic generator similar to earlier demo (simple mapping)
+  function genSample(){
+    const eegV = Math.random()*100;
+    const ecgV = 50 + eegV/100*100 + (Math.random()-0.5)*20;
+    const spo2V = 90 + (Math.random()*10);
+    const tempV = 36 + Math.random()*2;
+    const ageV = 20 + Math.random()*60;
+    const idx = Math.floor(Math.random()*words.length);
+    const wordId = words[idx];
+    const catId = categories.find((c)=>DATA.categories[c].words.some(w=>w.id===wordId));
+    // features normalized
+    return {x: [eegV/100, (ecgV-30)/150, (spo2V-60)/40, (tempV-34)/8, (ageV-1)/119], wordIdx: idx, catIdx: categories.indexOf(catId)};
+  }
+  const N = 1200;
+  const X = tf.tensor2d(new Array(N).fill(0).map(()=>genSample().x));
+  const yWord = tf.oneHot(tf.tensor1d(new Array(N).fill(0).map(()=>genSample().wordIdx),'int32'), words.length);
+  const yCat = tf.oneHot(tf.tensor1d(new Array(N).fill(0).map(()=>genSample().catIdx),'int32'), categories.length);
+
+  // Simple model
+  const input = tf.input({shape:[5]});
+  let h = tf.layers.dense({units:64, activation:'relu'}).apply(input);
+  h = tf.layers.dropout({rate:0.12}).apply(h);
+  h = tf.layers.dense({units:48, activation:'relu'}).apply(h);
+  const outWord = tf.layers.dense({units:words.length, activation:'softmax', name:'word'}).apply(h);
+  const outCat = tf.layers.dense({units:categories.length, activation:'softmax', name:'cat'}).apply(h);
+  const model = tf.model({inputs:input, outputs:[outWord, outCat]});
+  model.compile({optimizer:tf.train.adam(0.004), loss:{word:'categoricalCrossentropy', cat:'categoricalCrossentropy'}, metrics:['accuracy']});
+
+  await model.fit(X, {word:yWord, cat:yCat}, {epochs:30, batchSize:64, shuffle:true, callbacks:{
+    onEpochEnd: async (e, logs)=>{ modelStatus.textContent = `Epoch ${e+1} — loss ${logs.loss.toFixed(3)} `; await tf.nextFrame(); }
+  }});
+
+  TF_MODEL = {model, words, categories};
+  modelStatus.textContent = 'Model trained (toy)';
+  X.dispose(); yWord.dispose(); yCat.dispose();
+}
+
+/* ====== Predict function ====== */
+async function predictNow(){
+  // gather features
+  const eegV = Number(eegN.value||eeg.value);
+  const ecgV = Number(ecgN.value||ecg.value);
+  const spo2V = Number(spo2N.value||spo2.value);
+  const tempV = Number(tempN.value||temp.value);
+  const ageV = Number(age.value||0);
+
+  pushVitalsSample();
+  const rv = computeRisk(eegV, ecgV, spo2V, tempV, ageV);
+  riskBadge.textContent = ` ${rv.label} (${Math.round(rv.score*100)}%)`; riskBadge.style.background = rv.color;
+
+  let result;
+  if(TF_MODEL && TF_MODEL.model){
+    const x = tf.tensor2d([[eegV/100, (ecgV-30)/150, (spo2V-60)/40, (tempV-34)/8, (ageV-1)/119]]);
+    const [pw, pc] = TF_MODEL.model.predict(x);
+    const wa = await pw.array(); const ca = await pc.array();
+    const wIdx = wa[0].indexOf(Math.max(...wa[0]));
+    const cIdx = ca[0].indexOf(Math.max(...ca[0]));
+    const wId = TF_MODEL.words[wIdx];
+    const cId = TF_MODEL.categories[cIdx];
+    result = {wordId: wId, wordLabel: getLabelById(wId), catLabel: DATA.categories[cId].label[langSelect.value]};
+    x.dispose(); pw.dispose(); pc.dispose();
+  } else {
+    // deterministic fallback mapping by EEG ranges
+    const w = fallbackWordByEEG(Number(eegV));
+    const cat = Object.keys(DATA.categories).find(k=>DATA.categories[k].words.some(wi=>wi.id===w));
+    result = {wordId:w, wordLabel:getLabelById(w), catLabel:DATA.categories[cat].label[langSelect.value]};
+  }
+  // log
+  const now = new Date().toLocaleTimeString();
+  LOGS.unshift({time:now,eeg:eegV,ecg:ecgV,word:result.wordLabel,category:result.catLabel, risk:rv.label, color:rv.color});
+  if(LOGS.length>200) LOGS.pop();
+  renderLogs();
+  lastPred.textContent = `${result.wordLabel} — ${result.catLabel}`;
+  // show visual + speak
+  displayMessage(result.wordLabel, result.catLabel);
+}
+
+/* ====== helpers ====== */
+function getLabelById(id){
+  for(const k of Object.keys(DATA.categories)){
+    const cat = DATA.categories[k];
+    for(const w of cat.words) if(w.id===id) return w.label[langSelect.value] || id;
+  }
+  return id;
+}
+function fallbackWordByEEG(v){
+  // coarse mapping to some words
+  if(v<20) return DATA.categories.pain.words[0].id;
+  if(v<40) return DATA.categories.emotions.words[0].id;
+  if(v<60) return DATA.categories.food.words[2].id;
+  if(v<80) return DATA.categories.drink.words[0].id;
+  return DATA.categories.medical.words[2].id;
+}
+
+/* ====== Message output (visual + TTS) ====== */
+function displayMessage(wordLabel, catLabel){
+  const text = `${wordLabel} — ${catLabel}`;
+  msgBox.textContent = text;
+  // speak in selected language
+  const langCode = speechLang.value || 'ar-SA';
+  speakText(wordLabel, langCode);
+}
+
+/* ====== TTS util ====== */
+function speakText(text, langCode){
+  if(!('speechSynthesis' in window)) return;
+  const utter = new SpeechSynthesisUtterance(text);
+  utter.lang = langCode;
+  // choose voice if available matching langCode
+  const voices = window.speechSynthesis.getVoices();
+  const v = voices.find(x=>x.lang && x.lang.startsWith(langCode.split('-')[0])) || voices[0];
+  if(v) utter.voice = v;
+  window.speechSynthesis.cancel();
+  window.speechSynthesis.speak(utter);
+}
+
+/* ====== logs render & export ====== */
+function renderLogs(){
+  logBody.innerHTML = '';
+  for(let i=0;i<Math.min(LOGS.length,50);i++){
+    const r = LOGS[i];
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td style="text-align:right">${r.time}</td><td style="text-align:right">${r.eeg}</td><td style="text-align:right">${r.ecg}</td><td style="text-align:right">${r.word}</td><td style="text-align:right">${r.category}</td><td style="text-align:right"><span style="display:inline-block;width:36px;height:16px;border-radius:6px;background:${r.color}"></span></td>`;
+    logBody.appendChild(tr);
+  }
+}
+function exportCSV(){
+  if(LOGS.length===0){ alert('No logs'); return; }
+  const header = ['time','eeg','ecg','word','category','risk'];
+  const rows = LOGS.map(r=>[`"${r.time}"`, r.eeg, r.ecg, `"${r.word}"`, `"${r.category}"`, `"${r.risk}"`].join(','));
+  const csv = [header.join(','), ...rows].join('\n');
+  const blob = new Blob([csv], {type:'text/csv'});
+  const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'logs.csv'; a.click(); URL.revokeObjectURL(url);
+}
+
+/* ====== simulation / scenarios ====== */
+function applyScenario(){
+  const s = scenarioSelect.value;
+  if(s==='normal'){ eeg.value=62; ecg.value=72; spo2.value=96; temp.value=36.7; }
+  if(s==='sleep'){ eeg.value=18; ecg.value=60; spo2.value=98; temp.value=36.5; }
+  if(s==='pain'){ eeg.value=78; ecg.value=110; spo2.value=94; temp.value=37.2; }
+  if(s==='critical'){ eeg.value=95; ecg.value=160; spo2.value=82; temp.value=39; }
+  // sync numeric
+  [eeg,eegN].forEach(el=>el.value = eeg.value);
+  [ecg,ecgN].forEach(el=>el.value = ecg.value);
+  [spo2,spo2N].forEach(el=>el.value = spo2.value);
+  [temp,tempN].forEach(el=>el.value = temp.value);
+  pushVitalsSample();
+}
+
+/* ====== auto-run loop ====== */
+let autoInterval = null;
+function toggleAuto(){
+  AUTO = !AUTO; btnAuto.textContent = AUTO ? 'Stop Auto' : 'Auto-run';
+  if(AUTO){
+    autoInterval = setInterval(()=>{ // vary vitals randomly a bit
+      const jitter = ()=> (Math.random()-0.5)*6;
+      eeg.value = Math.max(0, Math.min(100, Number(eeg.value) + jitter()));
+      ecg.value = Math.max(30, Math.min(180, Number(ecg.value) + jitter()*2));
+      spo2.value = Math.max(60, Math.min(100, Number(spo2.value) + (Math.random()-0.5)*1));
+      temp.value = Math.max(34, Math.min(42, Number(temp.value) + (Math.random()-0.5)*0.2));
+      [eeg,eegN].forEach(el=>el.value = eeg.value);
+      [ecg,ecgN].forEach(el=>el.value = ecg.value);
+      [spo2,spo2N].forEach(el=>el.value = spo2.value);
+      [temp,tempN].forEach(el=>el.value = temp.value);
+      predictNow();
+    }, 2200);
+  } else {
+    clearInterval(autoInterval); autoInterval = null;
+  }
+}
+
+/* ====== UI events ====== */
+langSelect.addEventListener('change', ()=>{ populateCategories(); populateSpeechLangs(); populateWords(); });
+categorySelect.addEventListener('change', populateWords);
+btnTrain.addEventListener('click', trainModelToy);
+btnPredict.addEventListener('click', predictNow);
+btnSend.addEventListener('click', ()=>{ // show current selected word & TTS
+  const wordLbl = wordSelect.options[wordSelect.selectedIndex].text;
+  const catLbl = categorySelect.options[categorySelect.selectedIndex].text;
+  displayMessage(wordLbl, catLbl);
+});
+btnAlert.addEventListener('click', ()=>{ alert(lang('alert')); speakText(langSelect.value==='ar' ? 'تنبيه' : 'Alert', speechLang.value || 'en-US'); });
+btnExport.addEventListener('click', exportCSV);
+btnScenario.addEventListener('click', applyScenario);
+btnAuto.addEventListener('click', toggleAuto);
+
+/* ====== initial setup ====== */
+populateCategories(); populateSpeechLangs(); populateWords();
+
+/* ====== periodic vitals push to charts ====== */
+setInterval(()=>{ pushVitalsSample(); }, 1200);
+
+/* ====== initial sample log ====== */
+LOGS.unshift({time:new Date().toLocaleTimeString(), eeg:62, ecg:72, word:'—', category:'—', risk:lang('safe'), color:'#1db954'});
+renderLogs();
+
+</script>
+</body>
+</html>
